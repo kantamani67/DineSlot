@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DineSlot · Hyderabad</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fafaf6;color:#192e26;font:16px/1.5 system-ui,sans-serif}
+main,nav{max-width:1140px;margin:auto;padding:0 5%}nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{height:84px;border-bottom:1px solid #ccd4cc}strong{font:bold 30px Georgia;letter-spacing:-1.6px}strong i{color:#c03918}
+button,input,select{font:inherit;color:inherit;border:1px solid #bac5bd;background:white;border-radius:12px;padding:11px 16px;min-width:0}
+button{cursor:pointer;font-weight:600}button:hover:not(:disabled),button[aria-pressed=true],.primary{background:#174a39;color:white;border-color:#174a39}
+button:disabled{opacity:.42;cursor:default;text-decoration:line-through}
+nav button{border:none;background:none;padding:9px 13px;font-size:14px}
+h1,h2,h3{font:normal clamp(42px,6vw,76px)/1.04 Georgia;letter-spacing:-.05em;margin:14px 0 26px}h1 em{color:#bd3c18}
+h2{font-size:36px}h3{font-size:29px;margin:6px 0 10px}
+small{font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+section{padding:44px 0 22px}p{color:#4a6156;margin:8px 0 20px}
+#query{width:min(440px,100%);padding:14px 20px}
+.grid{display:grid;gap:22px;grid-template-columns:repeat(3,minmax(0,1fr))}
+article{background:white;border:1px solid #dce1d9;border-radius:20px;overflow:hidden}
+.copy{padding:21px}.copy button,.primary{width:100%}
+.art{height:186px;display:grid;place-items:center;overflow:hidden;background:repeating-linear-gradient(115deg,#faad53 0 23px,#ffb962 23px 46px)}
+.a1{background:repeating-linear-gradient(45deg,#90c6aa 0 23px,#9ed4b7 23px 46px)}
+.a2{background:repeating-linear-gradient(115deg,#ef805b 0 23px,#fb926a 23px 46px)}
+.plate{width:158px;aspect-ratio:1;border:10px solid #fffaf0;box-shadow:0 9px 0 #25240d2b,inset 0 0 0 5px #fff6dc;border-radius:50%;position:relative;transform:rotate(-18deg);background:radial-gradient(ellipse,#ffdf90 0 25%,transparent 27%) 0 0/12px 7px,#e2942d}
+.plate:before{content:"";position:absolute;inset:25%;border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffef91 0 7%,#f8fcdb 8% 18%,transparent 19%),radial-gradient(circle at 64% 68%,#962f15 0 17%,transparent 18%)}
+.plate:after{content:"";position:absolute;top:20%;left:47%;width:14px;height:24px;border-radius:100% 0;background:#1e6733;box-shadow:-36px 47px #45782d,32px 28px #245730,9px 74px #528144}
+.a1 .plate{background:#276e47}.a1 .plate:before{inset:12% 27%;border-radius:8px;background:linear-gradient(90deg,#d98223,#ffe09a,#c7731e);transform:rotate(60deg);box-shadow:0 4px #49250f}
+.a2 .plate{background:repeating-conic-gradient(#bc671c 0 1deg,transparent 1deg 60deg),radial-gradient(circle,#bf2e17 0 29%,transparent 31%) center/39px 39px,#ffd879;border:10px solid #fffae9;outline:7px solid #d98436;outline-offset:-18px}
+footer{margin:36px 0;padding:22px 0;border-top:1px solid #ccd4cc;font-size:14px;color:#53655c;flex-wrap:wrap}
+dialog{width:min(510px,95vw);max-height:92dvh;border:none;border-radius:20px;color:inherit;padding:25px}
+dialog::backdrop{background:#06251cc4}label{display:grid;flex:1;gap:6px;min-width:0}
+#times{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
+#menu .row{padding:10px 0;border-top:1px solid #eee}#menu button{padding:6px 12px}#menu span{min-width:18px;text-align:center}
+#message{color:#ab3015;margin:10px 0}meter{width:100%;height:24px}a{color:inherit}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.art{height:168px}section{padding-top:28px}nav{height:70px}strong{font-size:25px}nav button{font-size:14px;padding:9px}dialog{padding:18px}select,#times button{padding:10px 5px}.row{gap:7px}}
+</style>
+<nav><strong>Dine<i>Slot</i></strong><div><button id="home" aria-pressed="true">Explore</button><button id="stats">Analytics</button></div></nav>
+<main>
+<section id="intro"><small>Hyderabad · Dining guide</small><h1>Find your <em>table.</em></h1>
+<input id="query" type="search" placeholder="Restaurant, area or cuisine" aria-label="Search restaurants"></section>
+<div id="results" aria-live="polite">Looking up tables…</div>
+<footer><span>Portfolio demo · Fictional venues · No real bookings or payments</span><a href="/">Live restaurants</a></footer>
+</main>
+<dialog id="book" aria-label="Reserve a table"><div class="row"><small>Demo reservation</small><button id="close" aria-label="Close">✕</button></div>
+<div id="details"><h2 id="title"></h2>
+<div class="row"><label>Date<select id="day"></select></label><label>Guests<select id="guests"></select></label></div>
+<p>One table per time slot · IST</p><div id="times"></div>
+<h3>Preorder dishes</h3><p>Optional · Pay nothing in this demo</p><div id="menu"></div>
+<div id="message" role="alert"></div><button id="confirm" class="primary">Reserve table</button></div>
+<div id="receipt" hidden></div></dialog>
+<script type="module">
+const $=id=>document.getElementById(id)
+let data,venue,slot,items,pending=false,view=0
+const money=n=>'₹'+n.toLocaleString('en-IN')
+const date=d=>new Date(d+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})
+async function read(path){
+ const response=await fetch('/demo-api/'+path)
+ if(!response.ok) throw Error()
+ return response.json()
+}
+function render(){
+ const q=$('query').value.toLowerCase().trim()
+ const cards=data.venues.map((v,i)=>{
+   if(![v.name,v.area,v.style].join(' ').toLowerCase().includes(q))return ''
+   return '<article><div class="art a'+i+'"><div class="plate"></div></div><div class="copy"><small>'+v.style+'</small><h3>'+v.name+'</h3><p>'+v.area+' · From '+money(Math.min(...v.menu.map(m=>m[1])))+'</p><button data-place="'+i+'">View tables</button></div></article>'
+ }).join('')
+ $('results').innerHTML=cards?'<div class="grid">'+cards+'</div>':'<p>No matches. Try another area or cuisine.</p>'
+}
+async function show(analytics){
+ const version=++view
+ $('intro').hidden=analytics
+ $('home').setAttribute('aria-pressed',!analytics)
+ $('stats').setAttribute('aria-pressed',analytics)
+ $('results').textContent='Loading…'
+ try{
+   const directory=await read('dining')
+   if(version!==view)return
+   data=directory
+   if(!analytics)return render()
+   const rows=await read('analytics')
+   if(version!==view)return
+   const sum=k=>rows.reduce((n,r)=>n+r[k],0)
+   $('results').innerHTML='<section><small>Admin demo · All dates</small><h1>Dining <em>analytics</em></h1><p>'+sum('bookings')+' reservations · '+sum('guests')+' guests · '+money(sum('gross'))+' in preorders</p><h2>Share of bookings</h2><div class="grid">'+data.venues.map((v,i)=>{
+     const r=rows.find(row=>row.venue===i)||{bookings:0,guests:0,gross:0}
+     const share=Math.round(100*r.bookings/(sum('bookings')||1))
+     return '<article class="copy"><h3>'+v.name+'</h3><meter aria-label="Booking share" max="100" value="'+share+'"></meter>'+share+'% · '+r.bookings+' bookings<p>'+r.guests+' guests · '+money(r.gross)+' preordered</p></article>'
+   }).join('')+'</div><p>Totals include simulated preorders only. Select Analytics to refresh.</p></section>'
+ }catch{
+   $('results').innerHTML='<p>Couldn’t load data.</p><button id="retry">Retry</button>'
+   $('retry').onclick=()=>show(analytics)
+ }
+}
+function times(){
+ const day=$('day').value
+ const slots=data.days[day].filter(t=>!data.taken.some(r=>r.day===day&&r.slot===t&&r.venue===venue))
+ slot=slots[0]
+ $('times').innerHTML=data.days[day].map(t=>'<button aria-pressed="'+(slot===t)+'" '+(slots.includes(t)?'':'disabled')+'>'+t+'</button>').join('')
+ $('message').textContent=slot?'':'Fully booked. Choose a different day.'
+ $('confirm').disabled=!slot
+}
+function menu(){
+ let total=0
+ $('menu').innerHTML=data.venues[venue].menu.map(([name,price],i)=>{
+   total+=price*items[i]
+   return '<div class="row"><div>'+name+'<br>'+money(price)+'</div><div class="row"><button aria-label="Remove '+name+'" data-change="-1" data-id="'+i+'" '+(!items[i]?'disabled':'')+'>−</button><span>'+items[i]+'</span><button aria-label="Add '+name+'" data-change="1" data-id="'+i+'" '+(items[i]===10?'disabled':'')+'>+</button></div></div>'
+ }).join('')
+ $('confirm').textContent='Reserve table'+(total?' · '+money(total):'')
+}
+$('results').addEventListener('click',e=>{
+ if(!e.target.hasAttribute('data-place')||pending)return
+ venue=Number(e.target.dataset.place)
+ $('title').textContent=data.venues[venue].name
+ $('day').innerHTML=Object.keys(data.days).map(d=>'<option value="'+d+'">'+date(d)+'</option>').join('')
+ $('guests').innerHTML=[1,2,3,4,5,6].map(n=>'<option>'+n+'</option>').join('')
+ $('guests').value=2
+ items=data.venues[venue].menu.map(()=>0)
+ $('receipt').hidden=true
+ $('details').hidden=false
+ times();menu();$('book').showModal()
+})
+$('times').onclick=e=>{
+ if(e.target.tagName!=='BUTTON')return
+ slot=e.target.textContent
+ for(const b of $('times').children)b.setAttribute('aria-pressed',b===e.target)
+}
+$('menu').onclick=e=>{
+ const {change,id}=e.target.dataset
+ if(change){items[id]+=Number(change);menu()}
+}
+$('confirm').onclick=async()=>{
+ if(pending||!slot)return
+ const day=$('day').value,guests=Number($('guests').value)
+ pending=true
+ $('details').inert=true
+ $('message').textContent='Reserving…'
+ try{
+   const response=await fetch('/demo-api/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({venue,day,guests,slot,items})})
+   const result=await response.json()
+   if(response.status===401){$('message').innerHTML='<a target="_top" href="/signin-with-chatgpt?return_to=%2Fdemo">Sign in to try the demo</a>';return}
+   if(response.status===409){data.taken.push({venue,day,slot});times()}
+   if(!response.ok){$('message').textContent=result.error||'Try again later.';return}
+   data.taken.push({venue,day,slot})
+   $('details').hidden=true
+   $('receipt').hidden=false
+   $('receipt').innerHTML='<h2>Demo table reserved</h2><h3>'+data.venues[venue].name+'</h3><p>'+date(day)+' · '+slot+' IST · Guests: '+guests+'</p><p>Preorder: '+money(result.total)+' · No payment taken</p><small>Ref '+result.id.slice(0,8)+'</small>'
+ }catch{$('message').textContent='Unable to verify the booking. Refresh availability before retrying.'}
+ finally{pending=false;$('details').inert=false}
+}
+$('close').onclick=()=>{if(!pending)$('book').close()}
+$('book').oncancel=e=>{if(pending)e.preventDefault()}
+$('day').onchange=times
+$('query').oninput=()=>{if(data)render()}
+$('home').onclick=()=>show(false)
+$('stats').onclick=()=>show(true)
+show(false)
+</script></html>

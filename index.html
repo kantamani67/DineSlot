@@ -32,95 +32,153 @@ dialog::backdrop{background:#06251cc4}label{display:grid;flex:1;gap:6px;min-widt
 #menu .row{padding:10px 0;border-top:1px solid #eee}#menu button{padding:6px 12px}#menu span{min-width:18px;text-align:center}
 #message{color:#ab3015;margin:10px 0}meter{width:100%;height:24px}a{color:inherit}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.art{height:168px}section{padding-top:28px}nav{height:70px}strong{font-size:25px}nav button{font-size:14px;padding:9px}dialog{padding:18px}select,#times button{padding:10px 5px}.row{gap:7px}}
+[hidden]{display:none!important}nav{flex-wrap:wrap;height:auto;padding-block:16px}nav div{display:flex;align-items:center;flex-wrap:wrap}
+nav a{font-size:14px;padding:9px}article{overflow-wrap:anywhere}form{display:grid;gap:15px;max-width:640px}
+textarea{font:inherit;padding:12px;border-radius:12px;border:1px solid #bac5bd}
+#times{grid-template-columns:repeat(2,1fr)}#times button{font-size:14px}
+#notice{color:#9c341b;margin:14px 0}#results article{margin-bottom:12px}
+#manage{padding-top:20px}.row label{font-size:15px}.row input{width:100%}footer a{font-weight:600}
 </style>
-<nav><strong>Dine<i>Slot</i></strong><div><button id="home" aria-pressed="true">Explore</button><button id="stats">Analytics</button></div></nav>
+<nav><strong>Dine<i>Slot</i></strong><div><button id="home" aria-pressed="true">Explore</button>
+<button id="mine" hidden>My bookings</button><button id="manageBtn" hidden>Manage</button>
+<a id="login" target="_top" href="/signin-with-chatgpt?return_to=%2F">Sign in</a></div></nav>
 <main>
 <section id="intro"><small>Hyderabad · Dining guide</small><h1>Find your <em>table.</em></h1>
 <input id="query" type="search" placeholder="Restaurant, area or cuisine" aria-label="Search restaurants"></section>
+<div id="notice" role="alert"></div>
+<section id="manage" hidden>
+<h2 id="adminHeading">Restaurant management</h2>
+<form id="claim" hidden><label>One-time owner code<input required name="code" type="password" autocomplete="off"></label><button>Activate management</button></form>
+<form id="create" hidden>
+<label>Restaurant name<input required name="name" maxlength="70"></label>
+<label>Full address in Hyderabad<input required name="area" maxlength="160"></label>
+<label>Cuisine<input required name="style" maxlength="50"></label>
+<label>Daily seating times in IST, separated by commas<input required name="slots" value="12:00, 13:30, 19:00, 20:30"></label>
+<div class="row"><label>Tables per slot<input type="number" name="capacity" min="1" max="100" value="1" required></label><label>Seats per table<input type="number" name="seats" min="1" max="20" value="4" required></label></div>
+<label>Optional menu · One dish and rupee price per line<textarea name="menu" rows="4" placeholder="Masala dosa, 150"></textarea></label>
+<label><span><input type="checkbox" required> I am authorised to accept bookings for this restaurant. These tables are reserved for DineSlot every day.</span></label>
+<button class="primary">Publish restaurant</button>
+</form></section>
 <div id="results" aria-live="polite">Looking up tables…</div>
-<footer><span>Portfolio demo · Fictional venues · No real bookings or payments</span><a href="https://github.com/kantamani67/DineSlot">View source</a></footer>
+<footer><span>Hyderabad · Times in IST</span><a href="/demo">Try fictional restaurants</a><button id="setup" hidden>Owner setup</button></footer>
 </main>
-<dialog id="book" aria-label="Reserve a table"><div class="row"><small>Demo reservation</small><button id="close" aria-label="Close">✕</button></div>
+<dialog id="book" aria-label="Reserve a table"><div class="row"><small>Table reservation</small><button id="close" aria-label="Close">✕</button></div>
 <div id="details"><h2 id="title"></h2>
 <div class="row"><label>Date<select id="day"></select></label><label>Guests<select id="guests"></select></label></div>
-<p>One table per time slot · IST</p><div id="times"></div>
-<h3>Preorder dishes</h3><p>Optional · Pay nothing in this demo</p><div id="menu"></div>
+<p>Times in IST · Availability refreshes every 10 seconds</p><div id="times"></div>
+<h3>Preorder dishes</h3><p>Optional · Pay at the restaurant</p><div id="menu"></div>
 <div id="message" role="alert"></div><button id="confirm" class="primary">Reserve table</button></div>
 <div id="receipt" hidden></div></dialog>
 <script type="module">
 const $=id=>document.getElementById(id)
-let data,venue,slot,items,pending=false,view=0
+let data,venue,slot,items,pending=false,page='home',historyRows=[],refreshing=false
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const notice=s=>$('notice').textContent=s
 const money=n=>'₹'+n.toLocaleString('en-IN')
 const date=d=>new Date(d+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})
-async function read(path){
- const response=await fetch('/api/'+path)
- if(!response.ok) throw Error()
- return response.json()
+async function request(path,body){
+ const response=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error||'Request failed')
+ return result
 }
 function render(){
  const q=$('query').value.toLowerCase().trim()
  const cards=data.venues.map((v,i)=>{
-   if(![v.name,v.area,v.style].join(' ').toLowerCase().includes(q))return ''
-   return '<article><div class="art a'+i+'"><div class="plate"></div></div><div class="copy"><small>'+v.style+'</small><h3>'+v.name+'</h3><p>'+v.area+' · From '+money(Math.min(...v.menu.map(m=>m[1])))+'</p><button data-place="'+i+'">View tables</button></div></article>'
+   if(!v.active||![v.name,v.area,v.style].join(' ').toLowerCase().includes(q))return ''
+   return '<article><div class="art a'+i%3+'"><div class="plate"></div></div><div class="copy"><small>'+esc(v.style)+'</small><h3>'+esc(v.name)+'</h3><p>'+esc(v.area)+'</p><button data-place="'+v.id+'">View tables</button></div></article>'
  }).join('')
- $('results').innerHTML=cards?'<div class="grid">'+cards+'</div>':'<p>No matches. Try another area or cuisine.</p>'
+ $('results').innerHTML=cards?'<div class="grid">'+cards+'</div>':data.venues.some(v=>v.active)?'<p>No matches. Try another search.</p>':'<article class="copy"><h3>Reservations opening soon</h3><p>No restaurants are taking bookings yet. Explore the sample menus and booking experience in the demo.</p><a href="/demo">Explore the demo</a></article>'
 }
-async function show(analytics){
- const version=++view
- $('intro').hidden=analytics
- $('home').setAttribute('aria-pressed',!analytics)
- $('stats').setAttribute('aria-pressed',analytics)
- $('results').textContent='Loading…'
+function bookings(){
+ const admin=page==='admin'
+ const rows=historyRows.filter(r=>admin||r.mine)
+ const confirmed=rows.filter(r=>!r.cancelled)
+ let html=admin?'<h2>Restaurants</h2>'+data.venues.map(v=>'<article class="copy"><b>'+esc(v.name)+'</b><p>'+esc(v.area)+' · '+v.capacity+' tables · '+v.seats+' seats each<br>'+v.slots.join(', ')+'</p><button data-toggle="'+v.id+'">'+(v.active?'Pause bookings':'Resume bookings')+'</button></article>').join('')+
+ '<h2>Analytics</h2><p>All dates, excluding cancellations · '+confirmed.length+' bookings · '+confirmed.reduce((n,r)=>n+r.guests,0)+' guests · '+money(confirmed.reduce((n,r)=>n+r.total,0))+' in preorders</p>':''
+ html+='<h2>'+(admin?'Reservation list':'My bookings')+'</h2>'
+ const now=data.days[0]+'T'+data.clock
+ const upcoming=r=>r.day+'T'+r.slot>now&&!r.cancelled
+ rows.sort((a,b)=>Number(upcoming(b))-Number(upcoming(a))||(a.day+a.slot).localeCompare(b.day+b.slot))
+ $('results').innerHTML=html+(rows.map(r=>'<article class="copy"><small>'+(r.cancelled?'Cancelled':upcoming(r)?'Confirmed':'Past')+' · Ref '+r.id.slice(0,8)+'</small><h3>'+esc(r.name)+'</h3>'+esc(r.area)+'<p>'+date(r.day)+' · '+r.slot+' IST · '+r.guests+' guests<br>'+r.items.map((n,i)=>n?n+' × '+esc(r.menu[i][0]):'').filter(Boolean).join(', ')+(r.total?' · '+money(r.total):'')+'</p>'+(upcoming(r)?'<button data-cancel="'+r.id+'">Cancel booking</button>':'')+'</article>').join('')||'<p>No bookings yet.</p>')
+}
+function show(next){
+ page=next
+ $('intro').hidden=page!=='home'
+ $('manage').hidden=!['admin','claim'].includes(page)
+ $('claim').hidden=page!=='claim'
+ $('create').hidden=page!=='admin'
+ for(const [id,p] of [['home','home'],['mine','mine'],['manageBtn','admin']])$(id).setAttribute('aria-pressed',p===page)
+ $('results').innerHTML=''
+ if(page==='home')render()
+ else if(page!=='claim')bookings()
+}
+async function refresh(){
+ const version=++refreshing
  try{
-   const directory=await read('dining')
-   if(version!==view)return
-   data=directory
-   if(!analytics)return render()
-   const rows=await read('analytics')
-   if(version!==view)return
-   const sum=k=>rows.reduce((n,r)=>n+r[k],0)
-   $('results').innerHTML='<section><small>Admin demo · All dates</small><h1>Dining <em>analytics</em></h1><p>'+sum('bookings')+' reservations · '+sum('guests')+' guests · '+money(sum('gross'))+' in preorders</p><h2>Share of bookings</h2><div class="grid">'+data.venues.map((v,i)=>{
-     const r=rows.find(row=>row.venue===i)||{bookings:0,guests:0,gross:0}
-     const share=Math.round(100*r.bookings/(sum('bookings')||1))
-     return '<article class="copy"><h3>'+v.name+'</h3><meter aria-label="Booking share" max="100" value="'+share+'"></meter>'+share+'% · '+r.bookings+' bookings<p>'+r.guests+' guests · '+money(r.gross)+' preordered</p></article>'
-   }).join('')+'</div><p>Totals include simulated preorders only. Select Analytics to refresh.</p></section>'
- }catch{
-   $('results').innerHTML='<p>Couldn’t load data.</p><button id="retry">Retry</button>'
-   $('retry').onclick=()=>show(analytics)
- }
+  const fresh=await request('dining')
+  const rows=fresh.signedIn&&['mine','admin'].includes(page)?await request('bookings'):[]
+  if(version!==refreshing)return
+  const changed=JSON.stringify(data)!==JSON.stringify(fresh)||JSON.stringify(historyRows)!==JSON.stringify(rows)
+  data=fresh;historyRows=rows
+  $('mine').hidden=!data.signedIn
+  $('manageBtn').hidden=!data.admin
+  $('setup').hidden=!data.setup
+  if(data.signedIn){$('login').textContent='Sign out';$('login').href='/signout-with-chatgpt?return_to=%2F'}
+  if(changed)show(page)
+  if(changed&&$('book').open&&!pending&&!$('details').hidden)times()
+  if($('notice').textContent.startsWith('Connection'))notice('')
+ }catch{notice('Connection lost. Retrying in 10 seconds.')}
 }
 function times(){
  const day=$('day').value
- const slots=data.days[day].filter(t=>!data.taken.some(r=>r.day===day&&r.slot===t&&r.venue===venue))
- slot=slots[0]
- $('times').innerHTML=data.days[day].map(t=>'<button aria-pressed="'+(slot===t)+'" '+(slots.includes(t)?'':'disabled')+'>'+t+'</button>').join('')
- $('message').textContent=slot?'':'Fully booked. Choose a different day.'
+ const v=data.venues.find(v=>v.id===venue.id&&v.active)
+ const available=(v?.slots||[]).map(t=>{
+   const taken=data.taken.find(r=>r.day===day&&r.slot===t&&r.venue===venue.id)?.n||0
+   const count=day<data.days[0]||day===data.days[0]&&t<=data.clock?0:v.capacity-taken
+   return {t,count}
+ })
+ if(!available.some(a=>a.t===slot&&a.count))slot=null
+ $('times').innerHTML=available.map(({t,count})=>'<button data-time="'+t+'" aria-pressed="'+(slot===t)+'" '+(count?'':'disabled')+'>'+t+' · '+(count?count+' left':'Closed')+'</button>').join('')
+ $('message').textContent=!available.some(a=>a.count)?'No availability. Try another date.':slot?'':'Select a time to continue.'
  $('confirm').disabled=!slot
 }
 function menu(){
  let total=0
- $('menu').innerHTML=data.venues[venue].menu.map(([name,price],i)=>{
+ $('menu').innerHTML=venue.menu.map(([name,price],i)=>{
    total+=price*items[i]
-   return '<div class="row"><div>'+name+'<br>'+money(price)+'</div><div class="row"><button aria-label="Remove '+name+'" data-change="-1" data-id="'+i+'" '+(!items[i]?'disabled':'')+'>−</button><span>'+items[i]+'</span><button aria-label="Add '+name+'" data-change="1" data-id="'+i+'" '+(items[i]===10?'disabled':'')+'>+</button></div></div>'
+   return '<div class="row"><div>'+esc(name)+'<br>'+money(price)+'</div><div class="row"><button aria-label="Remove '+esc(name)+'" data-change="-1" data-id="'+i+'" '+(!items[i]?'disabled':'')+'>−</button><span>'+items[i]+'</span><button aria-label="Add '+esc(name)+'" data-change="1" data-id="'+i+'" '+(items[i]===10?'disabled':'')+'>+</button></div></div>'
  }).join('')
  $('confirm').textContent='Reserve table'+(total?' · '+money(total):'')
 }
-$('results').addEventListener('click',e=>{
- if(!e.target.hasAttribute('data-place')||pending)return
- venue=Number(e.target.dataset.place)
- $('title').textContent=data.venues[venue].name
- $('day').innerHTML=Object.keys(data.days).map(d=>'<option value="'+d+'">'+date(d)+'</option>').join('')
- $('guests').innerHTML=[1,2,3,4,5,6].map(n=>'<option>'+n+'</option>').join('')
- $('guests').value=2
- items=data.venues[venue].menu.map(()=>0)
+$('results').addEventListener('click',async e=>{
+ if(pending)return
+ if(e.target.dataset.cancel||e.target.dataset.toggle){
+  const id=e.target.dataset.cancel||e.target.dataset.toggle
+  if(e.target.dataset.cancel&&!confirm('Cancel this reservation and release the table?'))return
+  e.target.disabled=true
+  try{
+   if(e.target.dataset.cancel)await request('cancel',{id})
+   else await request('status',{id,active:!data.venues.find(v=>v.id===id).active})
+   await refresh()
+  }catch(err){notice(err.message);e.target.disabled=false}
+  return
+ }
+ if(!e.target.hasAttribute('data-place'))return
+ venue=data.venues.find(v=>v.id===e.target.dataset.place);slot=null
+ $('title').textContent=venue.name
+ $('day').innerHTML=data.days.map(d=>'<option value="'+d+'">'+date(d)+'</option>').join('')
+ $('guests').innerHTML=Array.from({length:venue.seats},(_,i)=>i+1).map(n=>'<option>'+n+'</option>').join('')
+ $('guests').value=Math.min(2,venue.seats)
+ items=venue.menu.map(()=>0)
  $('receipt').hidden=true
  $('details').hidden=false
  times();menu();$('book').showModal()
 })
 $('times').onclick=e=>{
  if(e.target.tagName!=='BUTTON')return
- slot=e.target.textContent
- for(const b of $('times').children)b.setAttribute('aria-pressed',b===e.target)
+ slot=e.target.dataset.time;times()
+ 
 }
 $('menu').onclick=e=>{
  const {change,id}=e.target.dataset
@@ -129,26 +187,49 @@ $('menu').onclick=e=>{
 $('confirm').onclick=async()=>{
  if(pending||!slot)return
  const day=$('day').value,guests=Number($('guests').value)
+ if(!data.signedIn){$('message').innerHTML='<a href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT to book</a> · Select your table again after signing in.';return}
  pending=true
  $('details').inert=true
  $('message').textContent='Reserving…'
  try{
-   const response=await fetch('/api/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({venue,day,guests,slot,items})})
-   const result=await response.json()
-   if(response.status===409){data.taken.push({venue,day,slot});times()}
-   if(!response.ok){$('message').textContent=result.error||'Try again later.';return}
-   data.taken.push({venue,day,slot})
+   const result=await request('reserve',{venue:venue.id,day,slot,guests,items})
    $('details').hidden=true
    $('receipt').hidden=false
-   $('receipt').innerHTML='<h2>Demo table reserved</h2><h3>'+data.venues[venue].name+'</h3><p>'+date(day)+' · '+slot+' IST · Guests: '+guests+'</p><p>Preorder: '+money(result.total)+' · No payment taken</p><small>Ref '+result.id.slice(0,8)+'</small>'
- }catch{$('message').textContent='Unable to verify the booking. Refresh availability before retrying.'}
- finally{pending=false;$('details').inert=false}
+   $('receipt').innerHTML='<h2>Table reserved</h2><h3>'+esc(venue.name)+'</h3><p>'+date(day)+' · '+slot+' IST · Guests: '+guests+'</p><p>Preorder: '+money(result.total)+' · Pay at the restaurant</p><small>Ref '+result.id.slice(0,8)+'</small><p>Show this reference on arrival. Find it again in My bookings.</p>'
+ }catch(err){$('message').textContent=err.message+' Check My bookings before retrying.'}
+ finally{pending=false;$('details').inert=false;refresh()}
 }
 $('close').onclick=()=>{if(!pending)$('book').close()}
 $('book').oncancel=e=>{if(pending)e.preventDefault()}
 $('day').onchange=times
 $('query').oninput=()=>{if(data)render()}
-$('home').onclick=()=>show(false)
-$('stats').onclick=()=>show(true)
-show(false)
+function go(p){notice('');if(!data)return;show(p);refresh()}
+$('home').onclick=()=>go('home')
+$('mine').onclick=()=>go('mine')
+$('manageBtn').onclick=()=>go('admin')
+$('setup').onclick=()=>{if(!data.signedIn){$('login').click();return}go('claim')}
+for(const id of ['claim','create'])$(id).onsubmit=async e=>{
+ e.preventDefault()
+ const form=$(id),button=form.querySelector('button')
+ const values=Object.fromEntries(new FormData(form))
+ if(id==='create'){
+   values.capacity=Number(values.capacity);values.seats=Number(values.seats)
+   values.slots=values.slots.split(',').map(t=>t.trim())
+   values.menu=values.menu.split('\n').filter(s=>s.trim()).map(s=>{
+     const cut=s.lastIndexOf(',')
+     return cut<1?[]:[s.slice(0,cut).trim(),Number(s.slice(cut+1))]
+   })
+ }
+ button.disabled=true
+ try{
+   await request(id==='claim'?'claim':'restaurant',values)
+   form.reset();await refresh()
+   if(data.admin)go('admin')
+   notice(id==='claim'?'Management activated.':'Published. Customers can book now.')
+ }catch(err){notice(err.message)}
+ finally{button.disabled=false;window.scrollTo(0,0)}
+}
+refresh()
+setInterval(()=>{if(!document.hidden&&!pending)refresh()},10000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 </script></html>
