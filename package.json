@@ -1,0 +1,1 @@
+{"name":"dineslot","private":true,"type":"module","scripts":{"dev":"node local.js","test":"node --test test.js","build":"node build.js"},"engines":{"node":">=24"}}

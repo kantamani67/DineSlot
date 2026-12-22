@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS bookings (
+ id TEXT PRIMARY KEY,
+ venue INTEGER NOT NULL,
+ day TEXT NOT NULL,
+ slot TEXT NOT NULL,
+ guests INTEGER NOT NULL CHECK(guests BETWEEN 1 AND 6),
+ items TEXT NOT NULL,
+ total INTEGER NOT NULL CHECK(total >= 0),
+ UNIQUE(venue,day,slot)
+);
